@@ -94,6 +94,96 @@ class StripeOperationTest extends TestCase
         $operation->markSucceeded();
     }
 
+    public function test_create_operation_cannot_succeed_without_stripe_ids()
+    {
+        $operation = $this->createPendingOperation();
+        $operation->markProcessing();
+
+        try {
+            $operation->markSucceeded();
+            $this->fail('Expected a LogicException when no Stripe IDs are supplied.');
+        } catch (LogicException $e) {
+            $this->assertStringContainsString('product and price IDs', $e->getMessage());
+        }
+
+        $this->assertDatabaseHas('stripe_operations', [
+            'id' => $operation->id,
+            'status' => StripeOperation::STATUS_PROCESSING,
+            'completed_at' => null,
+            'stripe_product_id' => null,
+            'stripe_price_id' => null,
+        ]);
+    }
+
+    public function test_create_operation_cannot_succeed_with_only_a_product_id()
+    {
+        $operation = $this->createPendingOperation();
+        $operation->markProcessing();
+
+        try {
+            $operation->markSucceeded(['product' => 'prod_only_123']);
+            $this->fail('Expected a LogicException when the price ID is missing.');
+        } catch (LogicException $e) {
+            $this->assertStringContainsString('product and price IDs', $e->getMessage());
+        }
+
+        // The rejected transition rolls back, including the product ID.
+        $this->assertDatabaseHas('stripe_operations', [
+            'id' => $operation->id,
+            'status' => StripeOperation::STATUS_PROCESSING,
+            'stripe_product_id' => null,
+        ]);
+    }
+
+    public function test_create_operation_cannot_succeed_with_null_or_empty_ids()
+    {
+        $operation = $this->createPendingOperation();
+        $operation->markProcessing();
+
+        $this->expectException(LogicException::class);
+        $operation->markSucceeded(['product' => null, 'price' => '']);
+    }
+
+    public function test_create_operation_can_succeed_using_previously_persisted_ids()
+    {
+        $operation = $this->createPendingOperation();
+        $operation->markProcessing();
+
+        // e.g. the product ID was saved after the product step, before the price step.
+        $operation->forceFill(['stripe_product_id' => 'prod_saved_123'])->save();
+
+        $operation->markSucceeded(['price' => 'price_new_123']);
+
+        $this->assertSame(StripeOperation::STATUS_SUCCEEDED, $operation->status);
+        $this->assertSame('prod_saved_123', $operation->stripe_product_id);
+        $this->assertSame('price_new_123', $operation->stripe_price_id);
+    }
+
+    public function test_null_id_does_not_overwrite_a_previously_persisted_id()
+    {
+        $operation = $this->createPendingOperation();
+        $operation->markProcessing();
+        $operation->forceFill(['stripe_product_id' => 'prod_saved_123'])->save();
+
+        $operation->markSucceeded(['product' => null, 'price' => 'price_new_123']);
+
+        $this->assertSame('prod_saved_123', $operation->fresh()->stripe_product_id);
+    }
+
+    public function test_delete_operation_can_succeed_without_create_ids()
+    {
+        $operation = StripeOperation::create([
+            'stripe_price_deactivate_key' => 'stripe-price-deactivate-test-001',
+            'operation_type' => StripeOperation::TYPE_DELETE_PRODUCT,
+        ]);
+
+        $operation->markProcessing();
+        $operation->markSucceeded();
+
+        $this->assertSame(StripeOperation::STATUS_SUCCEEDED, $operation->status);
+        $this->assertNotNull($operation->completed_at);
+    }
+
     protected function createPendingOperation()
     {
         return StripeOperation::create([

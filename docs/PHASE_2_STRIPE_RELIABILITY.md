@@ -43,7 +43,7 @@ The unique operation UUID identifies the logical application operation. Each Str
 The model exposes explicit transition methods rather than requiring callers to update status fields directly:
 
 - `markProcessing()`: claims a pending operation or explicitly retries a known `failed` operation; increments the attempt count and resets the current attempt timestamps/errors.
-- `markSucceeded()`: allowed only from `processing`; stores returned Stripe resource IDs and completion time.
+- `markSucceeded()`: allowed only from `processing`; stores returned Stripe resource IDs and completion time. A `create_product` operation must have both the Stripe product and price IDs (supplied or already persisted) or the transition is rejected and rolled back. Null or empty IDs never overwrite stored ones.
 - `markFailed()`: allowed only from `processing`; stores a known failure and completion time. A later explicit retry may claim this operation again.
 - `markReconciliationRequired()`: allowed only from `processing`; records an ambiguous outcome. This state cannot be retried through `markProcessing()` and requires a dedicated reconciliation decision.
 
