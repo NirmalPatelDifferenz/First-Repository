@@ -37,6 +37,11 @@ class StripeOperation extends Model
         'completed_at',
     ];
 
+    protected $attributes = [
+        'status' => self::STATUS_PENDING,
+        'attempt_count' => 0,
+    ];
+
     protected $casts = [
         'payload' => 'array',
         'attempt_count' => 'integer',
