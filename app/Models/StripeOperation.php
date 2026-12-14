@@ -89,12 +89,21 @@ class StripeOperation extends Model
             [self::STATUS_PROCESSING],
             self::STATUS_SUCCEEDED,
             function (StripeOperation $operation) use ($stripeResourceIds) {
-                if (array_key_exists('product', $stripeResourceIds)) {
+                if (!empty($stripeResourceIds['product'])) {
                     $operation->stripe_product_id = $stripeResourceIds['product'];
                 }
 
-                if (array_key_exists('price', $stripeResourceIds)) {
+                if (!empty($stripeResourceIds['price'])) {
                     $operation->stripe_price_id = $stripeResourceIds['price'];
+                }
+
+                // Checked against the merged (locked) row so IDs persisted by an
+                // earlier step count. A throw here rolls the transition back.
+                if ($operation->operation_type === self::TYPE_CREATE_PRODUCT
+                    && (empty($operation->stripe_product_id) || empty($operation->stripe_price_id))) {
+                    throw new LogicException(
+                        'Cannot mark a create_product Stripe operation succeeded without both Stripe product and price IDs.'
+                    );
                 }
 
                 $operation->completed_at = now();
