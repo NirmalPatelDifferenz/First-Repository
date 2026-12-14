@@ -27,7 +27,26 @@ class StripeOperationTest extends TestCase
             'stripe_product_create_key' => 'stripe-product-create-test-001',
             'operation_type' => StripeOperation::TYPE_CREATE_PRODUCT,
             'status' => StripeOperation::STATUS_PENDING,
+            'attempt_count' => 0,
         ]);
+    }
+
+    public function test_operation_defaults_status_and_attempt_count_when_omitted()
+    {
+        $operation = StripeOperation::create([
+            'operation_type' => StripeOperation::TYPE_DELETE_PRODUCT,
+        ]);
+
+        // In-memory model matches what is persisted, without needing refresh().
+        $this->assertSame(StripeOperation::STATUS_PENDING, $operation->status);
+        $this->assertSame(0, $operation->attempt_count);
+
+        $fresh = $operation->fresh();
+        $this->assertSame(StripeOperation::STATUS_PENDING, $fresh->status);
+        $this->assertSame(0, $fresh->attempt_count);
+        $this->assertTrue(Str::isUuid($fresh->operation_uuid));
+        $this->assertNull($fresh->started_at);
+        $this->assertNull($fresh->completed_at);
     }
 
     public function test_operation_can_move_from_pending_to_processing_to_succeeded()
